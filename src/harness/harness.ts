@@ -210,7 +210,7 @@ export class AgentHarness {
         checkpoint.messages.push({ role: 'assistant', content: `[independent reviewer] ${reviewerSummary}` });
         await logger.emit({ type: 'phase_change', status: 'VERIFYING', detail: `Independent reviewer: ${reviewerSummary.slice(0, 900)}` });
 
-        let verification: VerificationResult;
+        let verification!: VerificationResult;
         const maxRecoveryCycles = 2;
         for (let cycle = 0; cycle <= maxRecoveryCycles; cycle++) {
             try {
