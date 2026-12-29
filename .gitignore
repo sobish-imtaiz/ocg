@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.agent/
+workspace/*
+!workspace/.gitkeep
+node_modules
+pysrc
+dist
+workspace
+.ollama-agent

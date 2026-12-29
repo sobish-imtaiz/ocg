@@ -1,0 +1,136 @@
+{
+  "name": "ollama-code-agent",
+  "displayName": "Ollama Code Agent",
+  "description": "Local Claude Code-style autonomous coding agent powered by Ollama",
+  "version": "0.1.15",
+  "publisher": "local-dev",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Programming Languages"
+  ],
+  "main": "./dist/extension.js",
+  "files": [
+    "dist/**",
+    "README.md",
+    "LICENSE"
+  ],
+  "activationEvents": [
+    "onView:ollamaAgent.sidebarView",
+    "onCommand:ollamaAgent.newSession",
+    "onCommand:ollamaAgent.sendSelection"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ollama-agent-container",
+          "title": "Ollama Code Agent",
+          "icon": "dist/media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "ollama-agent-container": [
+        {
+          "type": "webview",
+          "id": "ollamaAgent.sidebarView",
+          "name": "Agent",
+          "icon": "dist/media/icon.svg"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "ollamaAgent.newSession",
+        "title": "Ollama Agent: New Session"
+      },
+      {
+        "command": "ollamaAgent.sendSelection",
+        "title": "Ollama Agent: Send Selection to Agent"
+      },
+      {
+        "command": "ollamaAgent.toggleAutocomplete",
+        "title": "Ollama Agent: Toggle Inline Autocomplete"
+      }
+    ],
+    "configuration": {
+      "title": "Ollama Code Agent",
+      "properties": {
+        "ollamaAgent.model": {
+          "type": "string",
+          "default": "qwen3.5:4b",
+          "description": "Local Ollama model used by the agent"
+        },
+        "ollamaAgent.host": {
+          "type": "string",
+          "default": "http://127.0.0.1:11434",
+          "description": "Ollama server URL"
+        },
+        "ollamaAgent.contextLength": {
+          "type": "integer",
+          "default": 16384,
+          "minimum": 2048,
+          "maximum": 262144,
+          "description": "Context window requested from Ollama"
+        },
+        "ollamaAgent.maxIterations": {
+          "type": "integer",
+          "default": 12,
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Maximum model/tool loop iterations"
+        },
+        "ollamaAgent.maxToolCalls": {
+          "type": "integer",
+          "default": 50,
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Maximum tool calls per agent execution"
+        },
+        "ollamaAgent.requestTimeout": {
+          "type": "integer",
+          "default": 180000,
+          "minimum": 1000,
+          "maximum": 900000,
+          "description": "Maximum duration for a model request in milliseconds"
+        },
+        "ollamaAgent.maxRetries": {
+          "type": "integer",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Retries for Ollama requests that fail before streaming output"
+        },
+        "ollamaAgent.executionTimeout": {
+          "type": "integer",
+          "default": 900000,
+          "minimum": 10000,
+          "maximum": 3600000,
+          "description": "Maximum duration of a Quick Chat execution in milliseconds"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "compile": "tsc -p ./",
+    "bundle": "npm run clean && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node && node -e \"require('fs').mkdirSync('dist/media',{recursive:true})\" && cp src/media/icon.svg dist/media/icon.svg",
+    "check": "npm run compile && npm run bundle",
+    "test": "npm run compile && node --test tests/*.test.cjs",
+    "package": "npx @vscode/vsce package --no-dependencies --allow-missing-repository"
+  },
+  "dependencies": {
+    "ollama": "^0.6.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/vscode": "^1.90.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
