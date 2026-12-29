@@ -23,7 +23,7 @@ export type WebviewToHostMessage =
     | { type: 'select_model'; model: string }
     | { type: 'submit_prompt'; prompt: string; mode: 'harness' | 'direct' | 'debug' | 'review' }
     | { type: 'abort_run' }
+    | { type: 'stop_execution' }
     | { type: 'approval_response'; approvalId: string; approved: boolean }
     | { type: 'new_session' }
-    | { type: 'rollback_snapshot' }
-    | { type: 'stop_execution' };
+    | { type: 'rollback_snapshot' };

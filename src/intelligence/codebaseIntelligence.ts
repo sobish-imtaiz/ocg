@@ -3,8 +3,8 @@ import * as path from 'path';
 import { z } from 'zod';
 import { ToolRegistry } from '../toolRegistry';
 import { resolveWorkspacePath } from '../security/workspacePaths';
+import { collectWorkspaceSourceFiles } from '../coding/workspaceScanner';
 
-const IGNORED = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.venv', '__pycache__', '.ollama-agent']);
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|cs|php|rb|vue|svelte)$/i;
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_FILES = 5000;
@@ -90,23 +90,11 @@ export class CodebaseIntelligence {
     }
 
     private async collectFiles(): Promise<string[]> {
-        const root = await fs.realpath(this.workspaceRoot);
-        const out: string[] = [];
-        const walk = async (dir: string): Promise<void> => {
-            if (out.length >= MAX_FILES) return;
-            let entries: import('fs').Dirent[];
-            try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
-            for (const entry of entries) {
-                if (out.length >= MAX_FILES) break;
-                if (entry.name.startsWith('.') && entry.name !== '.github') continue;
-                if (IGNORED.has(entry.name) || entry.isSymbolicLink()) continue;
-                const full = path.join(dir, entry.name);
-                if (entry.isDirectory()) await walk(full);
-                else if (entry.isFile() && SOURCE.test(entry.name)) out.push(full);
-            }
-        };
-        await walk(root);
-        return out;
+        return collectWorkspaceSourceFiles(this.workspaceRoot, {
+            extensions: SOURCE,
+            maxFiles: MAX_FILES,
+            includeHidden: false,
+        });
     }
 
     private async readSmallFile(file: string): Promise<string | null> {

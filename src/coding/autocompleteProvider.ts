@@ -59,23 +59,23 @@ export class OllamaAutocompleteProvider implements vscode.InlineCompletionItemPr
                 token.onCancellationRequested(() => abortController.abort());
 
                 try {
-                    // // const completion = await this.ollamaClient.generateFim(
-                    // //     prefix,
-                    // //     suffix,
-                    // //     this.fimModel,
-                    // //     abortController.signal
-                    // // );
+                    const completion = await this.ollamaClient.generateFim(
+                        prefix,
+                        suffix,
+                        this.fimModel,
+                        abortController.signal
+                    );
 
-                    // // if (!completion || token.isCancellationRequested) {
-                    // //     return resolve(undefined);
-                    // // }
+                    if (!completion || token.isCancellationRequested) {
+                        return resolve(undefined);
+                    }
 
-                    // resolve([
-                    //     new vscode.InlineCompletionItem(
-                    //         completion,
-                    //         new vscode.Range(position, position)
-                    //     ),
-                    // ]);
+                    resolve([
+                        new vscode.InlineCompletionItem(
+                            completion,
+                            new vscode.Range(position, position)
+                        ),
+                    ]);
                 } catch (err: any) {
                     if (err?.name !== 'AbortError') {
                         console.error('Autocomplete error:', err);

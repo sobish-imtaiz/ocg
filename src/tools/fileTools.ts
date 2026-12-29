@@ -3,6 +3,7 @@ import * as path from 'path';
 import { z } from 'zod';
 import { ToolRegistry } from '../toolRegistry';
 import { resolveWorkspacePath } from '../security/workspacePaths';
+import { collectWorkspaceSourceFiles } from '../coding/workspaceScanner';
 
 const MAX_SEARCH_FILE_BYTES = 1_000_000;
 
@@ -96,32 +97,23 @@ export function registerFileTools(registry: ToolRegistry) {
         },
         execute: async ({ query }, root) => {
             const canonicalRoot = await fs.realpath(root);
+            const files = await collectWorkspaceSourceFiles(canonicalRoot, {
+                extensions: /.*/,
+                maxFiles: 10_000,
+                includeHidden: true,
+            });
             const matches: string[] = [];
-            let visited = 0;
-            async function walk(dir: string): Promise<void> {
-                if (matches.length >= 50 || visited >= 10_000) return;
-                const entries = await fs.readdir(dir, { withFileTypes: true });
-                for (const entry of entries) {
-                    if (matches.length >= 50 || visited >= 10_000) break;
-                    if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'dist' || entry.name === '.venv') continue;
-                    const full = path.join(dir, entry.name);
-                    if (entry.isSymbolicLink()) continue;
-                    if (entry.isDirectory()) {
-                        await walk(full);
-                    } else if (entry.isFile()) {
-                        visited++;
-                        const stat = await fs.stat(full).catch(() => undefined);
-                        if (!stat || stat.size > MAX_SEARCH_FILE_BYTES) continue;
-                        const content = await fs.readFile(full, 'utf-8').catch(() => '');
-                        content.split('\n').forEach((line, i) => {
-                            if (line.includes(query) && matches.length < 50) {
-                                matches.push(`${path.relative(canonicalRoot, full)}:${i + 1}: ${line.trim().slice(0, 500)}`);
-                            }
-                        });
+            for (const full of files) {
+                if (matches.length >= 50) break;
+                const stat = await fs.stat(full).catch(() => undefined);
+                if (!stat || stat.size > MAX_SEARCH_FILE_BYTES) continue;
+                const content = await fs.readFile(full, 'utf-8').catch(() => '');
+                content.split('\n').forEach((line, i) => {
+                    if (line.includes(query) && matches.length < 50) {
+                        matches.push(`${path.relative(canonicalRoot, full)}:${i + 1}: ${line.trim().slice(0, 500)}`);
                     }
-                }
+                });
             }
-            await walk(canonicalRoot);
             return matches.length ? matches.join('\n') : `No matches found for "${query}".`;
         },
     });

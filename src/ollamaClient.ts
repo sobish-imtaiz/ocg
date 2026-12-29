@@ -24,6 +24,31 @@ export class OllamaClient {
         this.contextLength = clampInt(contextLength, 16384, 2048, 262144);
     }
 
+    async generateFim(
+        prefix: string,
+        suffix: string,
+        model = this.model,
+        signal?: AbortSignal
+    ): Promise<string | undefined> {
+        const response = await fetch(`${this.host}/api/generate`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+                model,
+                prompt: `<|fim_prefix|>${prefix}<|fim_suffix|>${suffix}<|fim_middle|>`,
+                stream: false,
+                options: { temperature: 0, num_predict: 160 },
+            }),
+            signal,
+        });
+        if (!response.ok) {
+            const detail = await response.text().catch(() => '');
+            throw new Error(`Ollama FIM request failed (${response.status}): ${detail.slice(0, 300)}`);
+        }
+        const payload = await response.json() as { response?: unknown };
+        return typeof payload.response === 'string' ? payload.response : undefined;
+    }
+
     async chatStream(
         messages: AgentMessage[],
         tools: any[],

@@ -267,3 +267,28 @@ npm run check
 ```
 
 The `apply_multi_file_edit` tool accepts `expected_hash` and `overwrite` per edit. For SHA-256, hash the exact UTF-8 file content returned by `read_file` (including line endings).
+
+
+## Phase 8 — Gitignore-aware repository intelligence
+
+Phase 8 centralizes workspace file discovery in `src/coding/workspaceScanner.ts` and applies it consistently to repository maps, code search, impact analysis, and `search_files`:
+
+- Honors root and nested `.gitignore` files, including comments, `!` negation, anchored patterns, `*`, `?`, and `**`.
+- Always skips symlinks and common generated/vendor directories (`.git`, `node_modules`, `dist`, `build`, `.venv`, `vendor`, and others).
+- Keeps explicit file-count and file-size limits in the calling tools so large repositories remain bounded.
+- Reuses one scanner to reduce disagreement between what the agent searches and what it indexes.
+- Retains the existing workspace-path validation for direct file reads and edits.
+
+The ignore parser implements the common `.gitignore` pattern subset; it is not a complete replacement for Git's matcher (for example, unusual escaped trailing-space and character-class patterns may differ). A negated rule cannot re-include a file beneath a directory that was itself pruned as ignored, matching Git's documented limitation.
+
+Phase 8 also includes small type-safety compatibility fixes in the Phase 7 source (`original == null` for nullable snapshots, definite assignment for final verification, and the existing Stop message in the webview protocol). The inline completion client exposes the FIM request method expected by the existing provider.
+
+### Phase 8 verification
+
+```bash
+npm ci
+npm test
+npm run check
+```
+
+The focused scanner tests cover nested ignore files, negated rules, and symlink skipping. Review `.gitignore` rules before asking the agent to search a repository; ignored files are intentionally excluded from its index and search results.

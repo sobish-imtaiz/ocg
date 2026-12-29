@@ -89,7 +89,7 @@ export function registerMultiFileEditTool(registry: ToolRegistry) {
 
                 const original = snapshots.get(fullPath);
                 if (op.expected_hash) {
-                    if (original === null || hashContent(original) !== op.expected_hash.toLowerCase()) {
+                    if (original == null || hashContent(original) !== op.expected_hash.toLowerCase()) {
                         return `Error: Stale file content detected for "${op.path}" (SHA-256 mismatch). Re-read the file and regenerate the edit. No files modified.`;
                     }
                 }
