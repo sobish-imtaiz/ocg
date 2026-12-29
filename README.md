@@ -248,3 +248,22 @@ npm run check
 ```
 
 Try a task that changes a shared service or API and ask the agent to add regression coverage. Confirm that the tester uses the existing approval prompt for terminal commands, the reviewer does not edit files, and a failed verification is repaired and re-verified at most twice.
+
+## Phase 7 — Safer multi-file edits
+
+- Multi-file edit requests are limited to 50 operations and 2 MiB per existing file.
+- Existing files cannot be replaced wholesale unless `overwrite: true` is explicit; new files can still be created normally.
+- Exact search blocks must occur exactly once, preventing accidental first-match edits.
+- Optional `expected_hash` (SHA-256 of the previously read UTF-8 file content) rejects stale model edits.
+- Changes are staged to temporary files, checked for concurrent modifications, then committed by rename. If a commit step fails, the tool attempts to restore files already committed.
+- This is best-effort multi-file rollback, not a filesystem-wide atomic transaction. The bracket check is a lightweight guard, not a TypeScript/JavaScript parser; run the project's actual verifier after edits.
+
+### Phase 7 verification
+
+```bash
+npm ci
+npm test
+npm run check
+```
+
+The `apply_multi_file_edit` tool accepts `expected_hash` and `overwrite` per edit. For SHA-256, hash the exact UTF-8 file content returned by `read_file` (including line endings).
