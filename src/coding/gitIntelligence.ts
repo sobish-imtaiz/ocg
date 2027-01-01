@@ -1,4 +1,5 @@
-
+import * as path from 'path';
+import * as fsSync from 'fs';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { z } from 'zod';
@@ -83,6 +84,67 @@ function parsePorcelain(
 
     return changes;
 }
+
+
+function validateWorkspaceRelativePath(
+    root: string,
+    input: string
+): string {
+    if (
+        !input ||
+        input.includes('\0') ||
+        path.isAbsolute(input) ||
+        path.win32.isAbsolute(input)
+    ) {
+        throw new Error('Invalid workspace-relative file path.');
+    }
+
+    const normalized = input.replace(/\\/g, '/');
+
+    if (normalized.split('/').includes('..')) {
+        throw new Error('Path traversal is not allowed.');
+    }
+
+    const workspaceRoot = fsSync.realpathSync(root);
+    const resolvedPath = path.resolve(workspaceRoot, normalized);
+    const relativePath = path.relative(workspaceRoot, resolvedPath);
+
+    if (
+        relativePath === '..' ||
+        relativePath.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relativePath)
+    ) {
+        throw new Error('Path is outside the workspace.');
+    }
+
+    // Resolve the nearest existing ancestor. This also detects
+    // symlinks in parent directories when the target does not exist.
+    let probe = resolvedPath;
+
+    while (!fsSync.existsSync(probe)) {
+        const parent = path.dirname(probe);
+
+        if (parent === probe) {
+            throw new Error('Unable to validate workspace path.');
+        }
+
+        probe = parent;
+    }
+
+    const realProbe = fsSync.realpathSync(probe);
+    const realRelative = path.relative(workspaceRoot, realProbe);
+
+    if (
+        realRelative === '..' ||
+        realRelative.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(realRelative)
+    ) {
+        throw new Error('Symlink points outside the workspace.');
+    }
+
+    return relativePath.split(path.sep).join('/');
+}
+
 
 export function registerGitIntelligenceTools(
     registry: ToolRegistry
@@ -321,7 +383,11 @@ export function registerGitIntelligenceTools(
             }
         },
 
-        execute: async ({ path, limit }, root) => {
+        execute: async ({ path: filePath, limit }, root) => {
+            const safePath = validateWorkspaceRelativePath(
+                root,
+                filePath
+            );
 
             const history = await git(root, [
                 'log',
@@ -329,7 +395,7 @@ export function registerGitIntelligenceTools(
                 '--date=short',
                 '--format=%h %ad %s',
                 '--',
-                path
+                safePath
             ]);
 
             return history ||
