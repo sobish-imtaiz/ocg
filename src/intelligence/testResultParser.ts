@@ -16,6 +16,16 @@ function normalize(value: string): string {
     return value.replace(/\x1b\[[0-9;]*m/g, '').replace(/\\/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+/** True when a tool result reports that the command itself did not run successfully. */
+export function isToolError(output: string): boolean {
+    return /^(Error: (Command failed|User rejected|Approval request failed|Terminal execution is disabled|Empty or invalid|Tool )|Error in |Validation Error )/.test(output.trim());
+}
+
+/** True when the command never ran because it was not approved. */
+export function isApprovalRefused(output: string): boolean {
+    return /^Error: (User rejected terminal|Approval request failed|Terminal execution is disabled)/.test(output.trim());
+}
+
 /** Parses common Jest/Vitest, Mocha, pytest, Go, Rust and compiler failure output. */
 export function parseTestResult(output: string): ParsedTestResult {
     const clean = output.replace(/\x1b\[[0-9;]*m/g, '');
@@ -32,7 +42,7 @@ export function parseTestResult(output: string): ParsedTestResult {
 
     // Jest / Vitest / Mocha style: failing test title lines.
     for (const line of clean.split(/\r?\n/)) {
-        const match = line.match(/^\s*(?:FAIL|✕|×|✗)\s+(.+)$/i);
+        const match = line.match(/^\s*(?:FAIL|✕|×|✗)\s+(.+)$/);
         if (match) add(match[1], match[1]);
         const pytest = line.match(/^\s*FAILED\s+(.+?)(?:::\s*(.+?))?(?:\s+-\s+(.+))?$/);
         if (pytest) add([pytest[1], pytest[2]].filter(Boolean).join('::'), pytest[3] || line, pytest[1].split(':')[0], Number(pytest[1].match(/:(\d+)/)?.[1]) || undefined);
@@ -42,6 +52,11 @@ export function parseTestResult(output: string): ParsedTestResult {
         if (rust) add(rust[1], line);
     }
 
+    // The exit status (reported by the terminal tool) is authoritative. Explicit failed-test
+    // lines also count, because pipes and wrappers can hide a non-zero exit. Ordinary words
+    // such as "error" or "fail 0" in successful output must not.
+    const passed = !isToolError(clean) && failures.length === 0;
+
     // Compiler / runtime diagnostics with stable file locations.
     for (const line of clean.split(/\r?\n/)) {
         const ts = line.match(/^(.+?)\((\d+),(\d+)\):\s*error\s+(TS\d+):\s*(.+)$/);
@@ -50,11 +65,10 @@ export function parseTestResult(output: string): ParsedTestResult {
         else if (py) add(`Python error ${py[1]}`, line, py[1], Number(py[2]));
     }
 
-    const failed = /\b(fail(?:ed|ure|ures)?|error|errors)\b/i.test(clean) && !/^\s*(?:0|no)\s+(?:failures|errors)/im.test(clean);
-    const passed = !failed && !failures.length && !/^Error:/i.test(clean.trim());
     return {
         passed,
-        failures,
-        summary: failures.length ? `${failures.length} failure(s) identified.` : passed ? 'No recognizable test failures.' : 'Command reported a failure; detailed test cases could not be parsed.',
+        // A successful run can still log tracebacks; those are not test failures.
+        failures: passed ? [] : failures,
+        summary: passed ? 'No recognizable test failures.' : failures.length ? `${failures.length} failure(s) identified.` : 'Command reported a failure; detailed test cases could not be parsed.',
     };
 }

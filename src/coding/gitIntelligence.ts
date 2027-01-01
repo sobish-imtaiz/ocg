@@ -4,15 +4,15 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { z } from 'zod';
 import { ToolRegistry } from '../toolRegistry';
+import { SAFE_GIT_ARGS } from './workingTree';
 
 const execFileAsync = promisify(execFile);
-
 async function git(
     root: string,
     args: string[],
     maxBuffer = 2 * 1024 * 1024
 ): Promise<string> {
-    const result = await execFileAsync('git', args, {
+    const result = await execFileAsync('git', [...SAFE_GIT_ARGS, ...args], {
         cwd: root,
         maxBuffer,
         windowsHide: true

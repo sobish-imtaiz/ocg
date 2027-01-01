@@ -1,7 +1,7 @@
 import { OllamaClient } from '../ollamaClient';
 import { ToolRegistry } from '../toolRegistry';
 import { AgentEvent, AgentMessage } from '../types';
-import { parseTestResult } from './testResultParser';
+import { parseTestResult, isApprovalRefused } from './testResultParser';
 
 export interface DebugLoopResult {
     passed: boolean;
@@ -27,7 +27,8 @@ export class DebugLoop {
         const cycleLimit = Math.max(0, Math.min(2, Math.floor(maxCycles)));
         let lastOutput = '';
 
-        for (let cycle = 1; cycle <= cycleLimit; cycle++) {
+        // One more verification than repairs, so the last repair is checked too.
+        for (let cycle = 1; cycle <= cycleLimit + 1; cycle++) {
             if (signal?.aborted) throw signal.reason ?? new Error('Execution cancelled.');
             onEvent({
                 type: 'tool_start',
@@ -43,12 +44,15 @@ export class DebugLoop {
             lastOutput = output;
             onEvent({ type: 'tool_end', name: 'run_terminal_command', result: output });
 
-            const rejected = /user rejected terminal command|approval request failed|disabled because no approval handler/i.test(output);
-            if (rejected) return { passed: false, cycles: cycle, lastOutput, blocked: true };
+            const rejected = isApprovalRefused(output);
+            if (rejected) return { passed: false, cycles: Math.min(cycle, cycleLimit), lastOutput, blocked: true };
             const parsed = parseTestResult(output);
 
             if (parsed.passed) {
-                return { passed: true, cycles: cycle, lastOutput: output };
+                return { passed: true, cycles: Math.min(cycle, cycleLimit), lastOutput: output };
+            }
+            if (cycle > cycleLimit) {
+                break;
             }
 
             const messages: AgentMessage[] = [
@@ -86,7 +90,7 @@ export class DebugLoop {
                     onEvent({ type: 'tool_start', name, args });
                     const result = await this.registry.execute(name, args, this.workspaceRoot);
                     onEvent({ type: 'tool_end', name, result });
-                    if (/user rejected terminal command|approval request failed|disabled because no approval handler/i.test(result)) {
+                    if (isApprovalRefused(result)) {
                         return { passed: false, cycles: cycle, lastOutput: result, blocked: true };
                     }
                     messages.push({ role: 'tool', content: result, tool_name: name });

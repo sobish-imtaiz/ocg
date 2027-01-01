@@ -8,10 +8,10 @@ export class PlannerAgent extends BaseAgent {
             {
                 role: 'planner',
                 name: 'Planner',
-                allowedTools: ['repo_map', 'read_file', 'search_files', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
+                allowedTools: ['get_repo_map', 'search_codebase', 'analyze_change_impact', 'read_file', 'search_files', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
                 maxIterations: 4,
                 maxToolCalls: 8,
-                timeoutMs: 60_000,
+                timeoutMs: 600_000,
                 temperature: 0.1,
                 maxContextTokens: 8192,
                 systemPrompt:
@@ -32,10 +32,10 @@ export class ExplorerAgent extends BaseAgent {
             {
                 role: 'explorer',
                 name: 'Explorer',
-                allowedTools: ['read_file', 'search_files', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
+                allowedTools: ['get_repo_map', 'search_codebase', 'analyze_change_impact', 'read_file', 'search_files', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
                 maxIterations: 6,
                 maxToolCalls: 15,
-                timeoutMs: 60_000,
+                timeoutMs: 600_000,
                 temperature: 0.1,
                 maxContextTokens: 8192,
                 systemPrompt:
@@ -56,10 +56,10 @@ export class CoderAgent extends BaseAgent {
             {
                 role: 'coder',
                 name: 'Coder',
-                allowedTools: ['read_file', 'write_file', 'edit_file', 'search_files', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
+                allowedTools: ['get_repo_map', 'search_codebase', 'analyze_change_impact', 'read_file', 'write_file', 'edit_file', 'apply_multi_file_edit', 'save_project_convention', 'search_files', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
                 maxIterations: 10,
                 maxToolCalls: 25,
-                timeoutMs: 120_000,
+                timeoutMs: 600_000,
                 temperature: 0.2,
                 maxContextTokens: 16384,
                 systemPrompt:
@@ -80,10 +80,10 @@ export class ReviewerAgent extends BaseAgent {
             {
                 role: 'reviewer',
                 name: 'Reviewer',
-                allowedTools: ['read_file', 'search_files', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
+                allowedTools: ['get_repo_map', 'search_codebase', 'analyze_change_impact', 'read_file', 'search_files', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
                 maxIterations: 5,
                 maxToolCalls: 12,
-                timeoutMs: 60_000,
+                timeoutMs: 600_000,
                 temperature: 0.1,
                 maxContextTokens: 8192,
                 systemPrompt:
@@ -104,10 +104,10 @@ export class DebuggerAgent extends BaseAgent {
             {
                 role: 'debugger',
                 name: 'Debugger',
-                allowedTools: ['read_file', 'edit_file', 'search_files', 'run_terminal_command', 'run_python_tool', 'git_diff', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
+                allowedTools: ['get_repo_map', 'search_codebase', 'analyze_change_impact', 'read_file', 'edit_file', 'apply_multi_file_edit', 'search_files', 'run_terminal_command', 'run_python_tool', 'git_diff', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
                 maxIterations: 10,
                 maxToolCalls: 20,
-                timeoutMs: 120_000,
+                timeoutMs: 600_000,
                 temperature: 0.1,
                 maxContextTokens: 12288,
                 systemPrompt:
@@ -128,10 +128,10 @@ export class TesterAgent extends BaseAgent {
             {
                 role: 'tester',
                 name: 'Tester',
-                allowedTools: ['read_file', 'write_file', 'edit_file', 'run_terminal_command', 'run_python_tool', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
+                allowedTools: ['get_repo_map', 'search_codebase', 'analyze_change_impact', 'read_file', 'write_file', 'edit_file', 'run_terminal_command', 'run_python_tool', 'get_workspace_diagnostics', 'git_context', 'git_changed_files', 'git_diff_summary', 'git_file_history'],
                 maxIterations: 8,
                 maxToolCalls: 16,
-                timeoutMs: 120_000,
+                timeoutMs: 600_000,
                 temperature: 0.1,
                 maxContextTokens: 12288,
                 systemPrompt:

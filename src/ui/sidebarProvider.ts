@@ -28,7 +28,6 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
     private lastSnapshot?: RecoverySnapshot;
     private pendingApprovals = new Map<string, (approved: boolean) => void>();
     private activeAbortController?: AbortController;
-    private activeRuntime?: AgentRuntime;
     private isRunning = false;
 
     constructor(private readonly context: vscode.ExtensionContext) { }
@@ -83,15 +82,6 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
 
                 case 'rollback_snapshot':
                     await this.handleRollback();
-                    break;
-
-                case 'stop_execution':
-                    if (this.activeRuntime) {
-                        this.activeRuntime.cancel('Stopped by user.');
-                        this.post({ type: 'phase_change', status: 'RECOVERING', detail: 'Cancellation requested.' });
-                    } else {
-                        this.post({ type: 'error', message: 'Stop is currently supported for Quick Chat execution. Harness cancellation will be added in a later milestone.' });
-                    }
                     break;
 
                 case 'submit_prompt':
@@ -206,20 +196,42 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
     }
 
     private async handleRollback() {
+        // Notifications, not feed errors: a feed error would mark a running task as finished.
+        if (this.isRunning) {
+            vscode.window.showWarningMessage('Wait for the current task to finish before using Undo.');
+            return;
+        }
+        this.isRunning = true;
         try {
-            const root = this.getWorkspaceRoot();
-            if (!this.lastSnapshot) {
-                this.post({ type: 'error', message: 'No Git snapshot recorded in this session yet.' });
+            const snapshot = this.lastSnapshot;
+            if (!snapshot) {
+                vscode.window.showInformationMessage('Nothing to undo. Undo needs a Git repository and a task that changed files.');
                 return;
             }
-            const recovery = new RecoveryManager(root);
-            await recovery.rollbackToSnapshot(this.lastSnapshot);
-            vscode.window.showInformationMessage('Rolled back workspace to pre-task Git snapshot.');
+            const recovery = new RecoveryManager(this.getWorkspaceRoot());
+            const plan = await recovery.planRollback(snapshot);
+            const kept = plan.skipped.length
+                ? `\n\nLeft alone because they changed since the task finished:\n${plan.skipped.join('\n')}`
+                : '';
+            if (plan.restore.length === 0) {
+                vscode.window.showInformationMessage(`Nothing to undo.${kept}`);
+                return;
+            }
+            const answer = await vscode.window.showWarningMessage(
+                `Undo the last task's changes to ${plan.restore.length} file(s)?`,
+                {
+                    modal: true,
+                    detail: `${plan.restore.map((change) => change.path).join('\n')}\n\nEdits you made to these files while the task was running will be undone too.${kept}`,
+                },
+                'Undo'
+            );
+            if (answer !== 'Undo') return;
+            const restored = await recovery.rollbackToSnapshot(snapshot, plan.restore.map((change) => change.path));
+            this.lastSnapshot = undefined;
+            vscode.window.showInformationMessage(`Undid changes to ${restored.length} file(s).`);
         } catch (err: any) {
-            const message = err?.message || String(err);
-            this.post({ type: 'error', message });
+            this.post({ type: 'error', message: err?.message || String(err) });
         } finally {
-            this.activeRuntime = undefined;
             this.isRunning = false;
         }
     }
@@ -236,17 +248,18 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
         this.abortActiveRun();
         const abortController = new AbortController();
         this.activeAbortController = abortController;
+        let recovery: RecoveryManager | undefined;
+        let before: string | undefined;
 
         try {
             const root = this.getWorkspaceRoot();
             const { model, host, contextLength } = this.getConfig();
             const ollama = new OllamaClient(model, host, contextLength);
             const registry = this.createRegistry();
-            const recovery = new RecoveryManager(root);
-
-            this.lastSnapshot = await recovery
-                .snapshot(this.sessionId, prompt.slice(0, 40))
-                .catch(() => undefined);
+            recovery = new RecoveryManager(root);
+            before = await recovery.snapshot().catch(() => undefined);
+            // Without a snapshot, Undo must not silently fall back to an older task.
+            if (!before) this.lastSnapshot = undefined;
 
             const detector = new DependencyDetector(root);
             const env = await detector.detect();
@@ -340,7 +353,6 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
                     root,
                     `You are an autonomous VS Code coding agent.\n${envSummary}`
                 );
-                this.activeRuntime = runtime;
                 this.post({ type: 'phase_change', status: 'EXECUTING', detail: 'Quick Chat running.' });
                 const final = await runtime.run(enrichedPrompt, forwardAgentEvent, vscode.workspace.getConfiguration('ollamaAgent').get<number>('maxIterations', 12), {
                     maxToolCalls: vscode.workspace.getConfiguration('ollamaAgent').get<number>('maxToolCalls', 50),
@@ -368,7 +380,11 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
             if (this.activeAbortController === abortController) {
                 this.activeAbortController = undefined;
             }
-            this.activeRuntime = undefined;
+            if (recovery && before) {
+                const snapshot = await recovery.finish(this.sessionId, before).catch(() => undefined);
+                // A task that changed nothing keeps the previous task undoable.
+                if (snapshot) this.lastSnapshot = snapshot;
+            }
             this.isRunning = false;
         }
     }

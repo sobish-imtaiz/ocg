@@ -3,7 +3,7 @@ import { ToolRegistry } from '../toolRegistry';
 import { CodeReviewer, CodeReviewReport, ReviewFinding } from '../intelligence/codeReviewer';
 import { DependencyDetector } from '../coding/dependencyDetector';
 import { TestBaseline } from '../intelligence/testBaseline';
-import { parseTestResult } from '../intelligence/testResultParser';
+import { parseTestResult, isApprovalRefused } from '../intelligence/testResultParser';
 
 export interface VerificationCommandResult {
     label: string;
@@ -48,10 +48,9 @@ export class HarnessVerifier {
                     command: item.command,
                     timeout_ms: 120_000,
                 }, this.workspaceRoot);
-                const rejected = /rejected terminal command|approval request failed|disabled because no approval handler/i.test(output);
+                const rejected = isApprovalRefused(output);
                 const parsed = parseTestResult(output);
-                const failed = /Error: Command failed|^Error:/i.test(output) || !parsed.passed;
-                const status = rejected ? 'rejected' : failed ? 'failed' : 'passed';
+                const status = rejected ? 'rejected' : parsed.passed ? 'passed' : 'failed';
                 if (rejected) blocked = true;
                 const comparison = baseline && /test|pytest|cargo test|go test/i.test(`${item.label} ${item.command}`)
                     ? baseline.compare(item.command, output)
@@ -76,8 +75,10 @@ export class HarnessVerifier {
                     : `Verification was not approved by the user (${item.command}).`,
             }));
 
+        // Without Git there is no diff, so project commands are then the only evidence.
+        const reviewOk = report.approved || (report.unavailable === true && commands.length > 0);
         const merged: CodeReviewReport = {
-            approved: report.approved && commandFindings.length === 0,
+            approved: reviewOk && commandFindings.length === 0,
             summary: [
                 report.summary,
                 commands.length ? `Verification commands: ${commands.map((c) => `${c.label}=${c.status}`).join(', ')}.` : 'No supported project verification command was detected.',
@@ -85,6 +86,10 @@ export class HarnessVerifier {
             ].join(' '),
             findings: [...report.findings, ...commandFindings],
         };
+
+        // A repair cannot fix a review that did not happen, so do not start one.
+        const cannotReview = report.incomplete || (report.unavailable && commands.length === 0);
+        if (cannotReview && merged.findings.length === 0) blocked = true;
 
         const hasHighSeverity = merged.findings.some((f) => f.severity === 'high');
         return { passed: merged.approved && !hasHighSeverity && !blocked, blocked, report: merged, commands };

@@ -35,9 +35,11 @@ export function registerPythonTool(
                 resolvedScript = await resolveWorkspacePath(workspaceRoot, script_path);
                 if (!resolvedScript.toLowerCase().endsWith('.py')) return 'Error: Only .py script files are allowed.';
             }
-            const preview = code
-                ? `python3 -c ${JSON.stringify(code.slice(0, 120))}${code.length > 120 ? '…' : ''}`
-                : `python3 ${JSON.stringify(script_path)} ${args.map((arg) => JSON.stringify(arg)).join(' ')}`;
+            // Show everything that will run: approving a truncated script is not informed consent.
+            const argList = args.map((arg) => JSON.stringify(arg)).join(' ');
+            const preview = code !== undefined
+                ? `python3 -c (inline script${argList ? `, args: ${argList}` : ''}):\n${code}`
+                : `python3 ${JSON.stringify(script_path)} ${argList}`;
             let approved = false;
             try { approved = await requestApproval(preview); }
             catch (error) { return `Error: Approval request failed: ${error instanceof Error ? error.message : String(error)}`; }

@@ -70,6 +70,9 @@ export abstract class BaseAgent {
                     if ((name === 'write_file' || name === 'edit_file') && typeof args.path === 'string') {
                         touchedFiles.add(args.path);
                     }
+                    if (name === 'apply_multi_file_edit' && Array.isArray(args.edits)) {
+                        for (const edit of args.edits) if (typeof edit?.path === 'string') touchedFiles.add(edit.path);
+                    }
                 },
                 options: {
                     signal: options.signal,

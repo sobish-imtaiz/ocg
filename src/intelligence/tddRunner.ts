@@ -2,7 +2,7 @@ import { OllamaClient } from '../ollamaClient';
 import { ToolRegistry } from '../toolRegistry';
 import { AgentEvent, AgentMessage } from '../types';
 import { DebugLoop, DebugLoopResult } from './debugLoop';
-import { parseTestResult } from './testResultParser';
+import { parseTestResult, isApprovalRefused } from './testResultParser';
 
 export interface TddResult {
     redConfirmed: boolean;
@@ -45,7 +45,7 @@ export class TddRunner {
             { command: testCommand },
             this.workspaceRoot
         );
-        const rejected = /user rejected terminal command|approval request failed|disabled because no approval handler/i.test(redOutput);
+        const rejected = isApprovalRefused(redOutput);
         if (rejected) return { redConfirmed: false, blocked: true, debugResult: { passed: false, cycles: 0, lastOutput: redOutput, blocked: true } };
         const redConfirmed = !parseTestResult(redOutput).passed;
         if (!redConfirmed) {

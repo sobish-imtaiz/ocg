@@ -182,6 +182,13 @@ export function getSidebarHtml(webview: vscode.Webview): string {
       flex-direction: column;
       gap: 6px;
     }
+    .approval-command {
+      display: block;
+      max-height: 240px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
     .approval-actions { display: flex; gap: 6px; }
     footer {
       border-top: 1px solid var(--vscode-panel-border);
@@ -218,7 +225,7 @@ export function getSidebarHtml(webview: vscode.Webview): string {
     <div class="header-right">
       <select id="model-select" title="Ollama model"></select>
       <button id="refresh-models-btn" class="secondary" title="Refresh Ollama models">↻</button>
-      <button id="undo-btn" class="secondary" title="Rollback last Git snapshot">Undo</button>
+      <button id="undo-btn" class="secondary" title="Undo the file changes from the last task">Undo</button>
       <button id="new-btn" class="secondary">New</button>
     </div>
   </header>
@@ -259,7 +266,6 @@ export function getSidebarHtml(webview: vscode.Webview): string {
     const modeSelect = document.getElementById('mode-select');
     const modelSelect = document.getElementById('model-select');
     const statusBadge = document.getElementById('status-badge');
-    const modelLabel = document.getElementById('model-label');
     const phaseDetail = document.getElementById('phase-detail');
     const subagentStrip = document.getElementById('subagent-strip');
     const rolePillsEl = document.getElementById('role-pills');
@@ -282,14 +288,6 @@ export function getSidebarHtml(webview: vscode.Webview): string {
     let currentAssistantEl = null;
     const toolCards = new Map();
     const stepDots = new Map();
-
-    function escapeHtml(s) {
-      return String(s)
-        .replace(/&/g, '&')
-        .replace(/</g, '<')
-        .replace(/>/g, '>')
-        .replace(/"/g, '"');
-    }
 
     function setRunning(running) {
       sendBtn.disabled = running;
@@ -346,7 +344,6 @@ export function getSidebarHtml(webview: vscode.Webview): string {
     });
     document.getElementById('new-btn').addEventListener('click', () => vscode.postMessage({ type: 'new_session' }));
     document.getElementById('undo-btn').addEventListener('click', () => vscode.postMessage({ type: 'rollback_snapshot' }));
-    document.getElementById('stop-btn').addEventListener('click', () => vscode.postMessage({ type: 'stop_execution' }));
 
     promptInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -366,7 +363,6 @@ export function getSidebarHtml(webview: vscode.Webview): string {
           stepDots.clear();
           currentAssistantEl = null;
           statusBadge.textContent = 'IDLE';
-          modelLabel.textContent = msg.model;
           phaseDetail.textContent = '';
           subagentDetail.textContent = '';
           for (const p of pillMap.values()) p.className = 'role-pill';
@@ -477,7 +473,13 @@ export function getSidebarHtml(webview: vscode.Webview): string {
         case 'approval_request': {
           const box = document.createElement('div');
           box.className = 'approval-box';
-          box.innerHTML = '<div><strong>Approve command?</strong> <code>' + escapeHtml(msg.command) + '</code></div>';
+          const title = document.createElement('strong');
+          title.textContent = 'Approve command?';
+          const command = document.createElement('code');
+          command.className = 'approval-command';
+          command.textContent = msg.command;
+          box.appendChild(title);
+          box.appendChild(command);
           const actions = document.createElement('div');
           actions.className = 'approval-actions';
           const yes = document.createElement('button');

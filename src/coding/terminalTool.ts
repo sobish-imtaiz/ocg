@@ -2,6 +2,7 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 import { z } from 'zod';
 import { ToolRegistry } from '../toolRegistry';
+import { describeCommand } from './commandPreview';
 
 const execAsync = promisify(exec);
 export type CommandApprover = (command: string) => Promise<boolean>;
@@ -36,7 +37,7 @@ export function registerTerminalTool(registry: ToolRegistry, requestApproval?: C
             if (!requestApproval) return 'Error: Terminal execution is disabled because no approval handler is configured.';
             let approved = false;
             try {
-                approved = await requestApproval(trimmed);
+                approved = await requestApproval(await describeCommand(trimmed, root));
             } catch (error) {
                 return `Error: Approval request failed: ${error instanceof Error ? error.message : String(error)}`;
             }

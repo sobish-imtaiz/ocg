@@ -56,13 +56,8 @@ export class OllamaClient {
         requestOptions: ChatRequestOptions = {}
     ): Promise<{ content: string; toolCalls: ToolCall[] }> {
         const controller = new AbortController();
-        // const timeoutMs = clampInt(
-        //     requestOptions.timeoutMs ?? 180_000,
-        //     180_000,
-        //     1_000,
-        //     3_600_000
-        // );
-        // const timer = setTimeout(() => controller.abort(new Error(`Ollama request timed out after ${timeoutMs}ms.`)), timeoutMs);
+        const timeoutMs = clampInt(requestOptions.timeoutMs ?? 180_000, 180_000, 1, 3_600_000);
+        const timer = setTimeout(() => controller.abort(new Error(`Ollama request timed out after ${timeoutMs}ms.`)), timeoutMs);
         const forwardAbort = () => controller.abort(requestOptions.signal?.reason ?? new Error('Execution cancelled.'));
         if (requestOptions.signal?.aborted) forwardAbort();
         else requestOptions.signal?.addEventListener('abort', forwardAbort, { once: true });
@@ -125,7 +120,7 @@ export class OllamaClient {
             (wrapped as Error & { retryable?: boolean }).retryable = !receivedOutput && !controller.signal.aborted;
             throw wrapped;
         } finally {
-            // clearTimeout(timer);
+            clearTimeout(timer);
             requestOptions.signal?.removeEventListener('abort', forwardAbort);
         }
     }
