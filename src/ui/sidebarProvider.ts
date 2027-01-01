@@ -12,6 +12,7 @@ import { registerProjectKnowledgeTool } from '../harness/memoryStore';
 import { registerMultiFileEditTool } from '../coding/multiFileEditor';
 import { registerTerminalTool } from '../coding/terminalTool';
 import { registerGitTools } from '../coding/gitTools';
+import { registerGitIntelligenceTools } from '../coding/gitIntelligence';
 import { registerDiagnosticsTool } from '../coding/diagnosticsTool';
 import { DebugLoop } from '../intelligence/debugLoop';
 import { CodeReviewer } from '../intelligence/codeReviewer';
@@ -189,6 +190,7 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
         registerProjectKnowledgeTool(registry);
         registerMultiFileEditTool(registry);
         registerGitTools(registry);
+        registerGitIntelligenceTools(registry);
         registerDiagnosticsTool(registry);
         registerTerminalTool(registry, (command) => this.requestCommandApproval(command));
         registerPythonTool(registry, (command) => this.requestCommandApproval(command));
@@ -359,8 +361,8 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
             this.post({ type: 'done', finalResponse: `Task finished with status: ${checkpoint.status}` });
         } catch (err: any) {
             if (!abortController.signal.aborted) {
-                    const message = err?.message || String(err);
-                    this.post({ type: 'error', message });
+                const message = err?.message || String(err);
+                this.post({ type: 'error', message });
             }
         } finally {
             if (this.activeAbortController === abortController) {

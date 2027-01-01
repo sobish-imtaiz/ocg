@@ -2,7 +2,7 @@
   "name": "ollama-code-agent",
   "displayName": "Ollama Code Agent",
   "description": "Local Claude Code-style autonomous coding agent powered by Ollama",
-  "version": "0.1.22",
+  "version": "0.1.24",
   "publisher": "local-dev",
   "license": "MIT",
   "engines": {
