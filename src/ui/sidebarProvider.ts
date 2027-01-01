@@ -12,6 +12,7 @@ import { registerProjectKnowledgeTool } from '../harness/memoryStore';
 import { registerMultiFileEditTool } from '../coding/multiFileEditor';
 import { registerTerminalTool } from '../coding/terminalTool';
 import { registerGitTools } from '../coding/gitTools';
+import { registerDiagnosticsTool } from '../coding/diagnosticsTool';
 import { DebugLoop } from '../intelligence/debugLoop';
 import { CodeReviewer } from '../intelligence/codeReviewer';
 import { RecoveryManager, RecoverySnapshot } from '../intelligence/recoveryManager';
@@ -188,6 +189,7 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
         registerProjectKnowledgeTool(registry);
         registerMultiFileEditTool(registry);
         registerGitTools(registry);
+        registerDiagnosticsTool(registry);
         registerTerminalTool(registry, (command) => this.requestCommandApproval(command));
         registerPythonTool(registry, (command) => this.requestCommandApproval(command));
         return registry;
@@ -321,7 +323,7 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
             if (mode === 'debug') {
                 const loop = new DebugLoop(ollama, registry, root);
                 const cmd = prompt.trim() || env.scripts['test'] || 'npx tsc --noEmit';
-                const res = await loop.runUntilGreen(cmd, forwardAgentEvent, 4, abortController.signal);
+                const res = await loop.runUntilGreen(cmd, forwardAgentEvent, 2, abortController.signal);
                 this.post({
                     type: 'done',
                     finalResponse: res.passed ? 'Diagnostics cleared.' : 'Max debug cycles reached.',

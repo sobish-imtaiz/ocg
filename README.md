@@ -292,3 +292,57 @@ npm run check
 ```
 
 The focused scanner tests cover nested ignore files, negated rules, and symlink skipping. Review `.gitignore` rules before asking the agent to search a repository; ignored files are intentionally excluded from its index and search results.
+
+## Phase 9 — Live VS Code diagnostics tool
+
+Phase 9 adds the read-only `get_workspace_diagnostics` tool, which reads diagnostics already published by VS Code language services (TypeScript, ESLint, Python, and other installed providers):
+
+- Returns errors by default; pass `include_warnings: true` to include warnings.
+- Reports workspace-relative file paths and 1-based line and column positions, plus message and available source/code metadata.
+- Sorts errors before warnings, then by file, line, and column for stable results.
+- Limits responses to 100 diagnostics and reports `total`, `returned`, and `truncated` metadata.
+- Excludes diagnostics outside the active workspace and ignores non-file URIs.
+- Is read-only: it does not run commands, change files, or install dependencies.
+- Makes the tool available to the planner, explorer, coder, reviewer, debugger, and tester agents.
+
+Language-server diagnostics can be temporarily incomplete while a project is loading or indexing. Treat them as useful live context, not as a replacement for the project's build and test commands.
+
+Example request:
+
+```text
+Inspect current VS Code diagnostics. Group errors by file, explain likely root causes, and fix only errors relevant to my requested task. Re-check diagnostics after editing and run the project's normal verification commands.
+```
+
+### Phase 9 verification
+
+```bash
+npm ci
+npm test
+npm run check
+```
+
+The new formatter tests verify error-first ordering, optional warning inclusion, and the 100-result cap with truncation metadata.
+
+
+## Phase 10 — baseline-aware test-driven repair
+
+Phase 10 strengthens the existing debugging and verification path without replacing the harness:
+
+- Before a new harness task is planned, the agent offers to run up to two project-declared test commands and records their initial status and recognizable failures. These commands still use the normal terminal approval prompt. Resumed sessions without an in-memory baseline explicitly report that baseline comparison is unavailable.
+- `src/intelligence/testPlanner.ts` selects only project-declared test commands; it never invents shell commands.
+- `src/intelligence/testResultParser.ts` extracts recognizable failures from common Jest/Vitest, pytest, Go, Rust, TypeScript and Python output. Parsing is best-effort; opaque command failures remain failures and are not treated as passing.
+- `src/intelligence/testBaseline.ts` compares final test output with the initial run and reports pre-existing versus newly observed failures. A known pre-existing failure is still shown as a failing check; the agent must not claim the test suite passed.
+- The existing TDD runner now refuses to implement production code unless the RED phase actually fails. Debug recovery is capped at two cycles, and rejected/disabled terminal commands stop the repair loop instead of being mistaken for success.
+- Final verification remains authoritative. A model explanation is not evidence that tests passed.
+
+**Limitations:** failure parsing is heuristic and framework-output dependent. Baseline signatures may not match when test names or messages are nondeterministic. Baseline capture runs tests before implementation and therefore requires a separate terminal approval; it can take additional time. It does not provide OS-level isolation for approved project scripts.
+
+### Phase 10 verification
+
+```bash
+npm ci
+npm test
+npm run check
+```
+
+New tests cover common failure formats, baseline comparisons, and test-command selection.

@@ -10,6 +10,7 @@ import { HarnessVerifier, VerificationResult } from './verifier';
 import { DependencyDetector } from '../coding/dependencyDetector';
 import { RepoIndexer } from '../coding/repoIndexer';
 import { CodebaseIntelligence } from '../intelligence/codebaseIntelligence';
+import { TestBaseline } from '../intelligence/testBaseline';
 import {
     ExecutionPlan,
     HarnessEvent,
@@ -36,6 +37,7 @@ export class AgentHarness {
     private readonly systemPrompt: string;
     private readonly signal?: AbortSignal;
     private environmentSummary = 'Project environment not detected.';
+    private testBaseline = new TestBaseline();
 
     constructor(
         private readonly ollama: OllamaClient,
@@ -81,6 +83,15 @@ export class AgentHarness {
             await logger.emit({ type: 'phase_change', status: 'PLANNING', detail: 'Analyzing repository structure and project tooling.' });
             const detector = new DependencyDetector(this.workspaceRoot);
             const environment = await detector.detect();
+            if (this.registry.has('run_terminal_command')) {
+                const verificationCommands = await detector.getVerificationCommands();
+                await logger.emit({ type: 'phase_change', status: 'PLANNING', detail: 'Capturing the existing test baseline before making changes. Test commands still require your approval.' });
+                this.testBaseline = await TestBaseline.capture(verificationCommands, this.registry, this.workspaceRoot, this.signal);
+                const baselineSummary = this.testBaseline.entries.length
+                    ? this.testBaseline.entries.map(entry => `${entry.command}: ${entry.status}${entry.failures.length ? ` (${entry.failures.length} known failure(s))` : ''}`).join('; ')
+                    : 'No approved baseline test command was available.';
+                await logger.emit({ type: 'phase_change', status: 'PLANNING', detail: `Initial test baseline: ${baselineSummary}` });
+            }
             const environmentSummary = detector.formatForPrompt(environment);
             this.environmentSummary = environmentSummary;
             const repoIndexer = new RepoIndexer(this.workspaceRoot);
@@ -214,7 +225,7 @@ export class AgentHarness {
         const maxRecoveryCycles = 2;
         for (let cycle = 0; cycle <= maxRecoveryCycles; cycle++) {
             try {
-                verification = await this.verifier.verifyGoal(goal, this.signal);
+                verification = await this.verifier.verifyGoal(goal, this.signal, this.testBaseline);
             } catch (error) {
                 if (!this.signal?.aborted) throw error;
                 checkpoint.status = 'FAILED';

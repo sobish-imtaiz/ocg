@@ -1,11 +1,13 @@
 import { OllamaClient } from '../ollamaClient';
 import { ToolRegistry } from '../toolRegistry';
 import { AgentEvent, AgentMessage } from '../types';
+import { parseTestResult } from './testResultParser';
 
 export interface DebugLoopResult {
     passed: boolean;
     cycles: number;
     lastOutput: string;
+    blocked?: boolean;
 }
 
 export class DebugLoop {
@@ -18,13 +20,14 @@ export class DebugLoop {
     async runUntilGreen(
         verifyCommand: string,
         onEvent: (event: AgentEvent) => void,
-        maxCycles = 4,
+        maxCycles = 2,
         signal?: AbortSignal
     ): Promise<DebugLoopResult> {
         const tools = this.registry.getOllamaTools();
+        const cycleLimit = Math.max(0, Math.min(2, Math.floor(maxCycles)));
         let lastOutput = '';
 
-        for (let cycle = 1; cycle <= maxCycles; cycle++) {
+        for (let cycle = 1; cycle <= cycleLimit; cycle++) {
             if (signal?.aborted) throw signal.reason ?? new Error('Execution cancelled.');
             onEvent({
                 type: 'tool_start',
@@ -40,12 +43,11 @@ export class DebugLoop {
             lastOutput = output;
             onEvent({ type: 'tool_end', name: 'run_terminal_command', result: output });
 
-            const failed =
-                output.startsWith('Error: Command failed') ||
-                /\berror TS\d+\b/i.test(output) ||
-                /\bFAIL\b/.test(output);
+            const rejected = /user rejected terminal command|approval request failed|disabled because no approval handler/i.test(output);
+            if (rejected) return { passed: false, cycles: cycle, lastOutput, blocked: true };
+            const parsed = parseTestResult(output);
 
-            if (!failed) {
+            if (parsed.passed) {
                 return { passed: true, cycles: cycle, lastOutput: output };
             }
 
@@ -57,7 +59,7 @@ export class DebugLoop {
                 },
                 {
                     role: 'user',
-                    content: `Verification command "${verifyCommand}" failed (cycle ${cycle}/${maxCycles}):\n\n${output}`,
+                    content: `Verification command "${verifyCommand}" failed (cycle ${cycle}/${cycleLimit}). Parsed failures: ${JSON.stringify(parsed.failures.slice(0, 20))}\n\n${output}`, 
                 },
             ];
 
@@ -84,11 +86,14 @@ export class DebugLoop {
                     onEvent({ type: 'tool_start', name, args });
                     const result = await this.registry.execute(name, args, this.workspaceRoot);
                     onEvent({ type: 'tool_end', name, result });
+                    if (/user rejected terminal command|approval request failed|disabled because no approval handler/i.test(result)) {
+                        return { passed: false, cycles: cycle, lastOutput: result, blocked: true };
+                    }
                     messages.push({ role: 'tool', content: result, tool_name: name });
                 }
             }
         }
 
-        return { passed: false, cycles: maxCycles, lastOutput };
+        return { passed: false, cycles: cycleLimit, lastOutput };
     }
 }

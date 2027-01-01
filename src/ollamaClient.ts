@@ -125,7 +125,7 @@ export class OllamaClient {
             (wrapped as Error & { retryable?: boolean }).retryable = !receivedOutput && !controller.signal.aborted;
             throw wrapped;
         } finally {
-            clearTimeout(timer);
+            // clearTimeout(timer);
             requestOptions.signal?.removeEventListener('abort', forwardAbort);
         }
     }

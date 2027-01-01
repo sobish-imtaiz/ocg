@@ -1,7 +1,9 @@
 import { OllamaClient } from '../ollamaClient';
 import { ToolRegistry } from '../toolRegistry';
 import { CodeReviewer, CodeReviewReport, ReviewFinding } from '../intelligence/codeReviewer';
-import { DependencyDetector, VerificationCommand } from '../coding/dependencyDetector';
+import { DependencyDetector } from '../coding/dependencyDetector';
+import { TestBaseline } from '../intelligence/testBaseline';
+import { parseTestResult } from '../intelligence/testResultParser';
 
 export interface VerificationCommandResult {
     label: string;
@@ -33,9 +35,10 @@ export class HarnessVerifier {
 
     private readonly workspaceRoot: string;
 
-    async verifyGoal(goal: string, signal?: AbortSignal): Promise<VerificationResult> {
+    async verifyGoal(goal: string, signal?: AbortSignal, baseline?: TestBaseline): Promise<VerificationResult> {
         const commands: VerificationCommandResult[] = [];
         let blocked = false;
+        const baselineSummaries: string[] = [];
 
         if (this.registry.has('run_terminal_command')) {
             const plannedCommands = await this.dependencyDetector.getVerificationCommands();
@@ -46,10 +49,18 @@ export class HarnessVerifier {
                     timeout_ms: 120_000,
                 }, this.workspaceRoot);
                 const rejected = /rejected terminal command|approval request failed|disabled because no approval handler/i.test(output);
-                const failed = /Error: Command failed|^Error:/i.test(output);
+                const parsed = parseTestResult(output);
+                const failed = /Error: Command failed|^Error:/i.test(output) || !parsed.passed;
                 const status = rejected ? 'rejected' : failed ? 'failed' : 'passed';
                 if (rejected) blocked = true;
-                commands.push({ label: item.label, command: item.command, status, output: output.slice(0, 6000) });
+                const comparison = baseline && /test|pytest|cargo test|go test/i.test(`${item.label} ${item.command}`)
+                    ? baseline.compare(item.command, output)
+                    : undefined;
+                const baselineNote = comparison
+                    ? ` Baseline comparison: ${comparison.preExisting.length} pre-existing failure(s), ${comparison.newFailures.length} new failure(s)${comparison.unresolved ? ' (baseline unavailable)' : ''}.`
+                    : '';
+                if (comparison) baselineSummaries.push(`${item.label}: ${comparison.preExisting.length} pre-existing, ${comparison.newFailures.length} new failure(s)${comparison.unresolved ? ', attribution unresolved' : ''}`);
+                commands.push({ label: item.label, command: item.command, status, output: `${output.slice(0, 5600)}${baselineNote}` });
                 // A declined command must not cause an automatic repair attempt.
                 if (rejected) break;
             }
@@ -70,6 +81,7 @@ export class HarnessVerifier {
             summary: [
                 report.summary,
                 commands.length ? `Verification commands: ${commands.map((c) => `${c.label}=${c.status}`).join(', ')}.` : 'No supported project verification command was detected.',
+                baseline?.entries.length ? `Initial test baseline captured ${baseline.entries.length} test command(s). ${baselineSummaries.join('; ') || 'No matching final test command was available for comparison.'}` : 'No usable initial test baseline was captured; regression attribution is limited.',
             ].join(' '),
             findings: [...report.findings, ...commandFindings],
         };

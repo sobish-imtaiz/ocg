@@ -8,7 +8,7 @@ export class PlannerAgent extends BaseAgent {
             {
                 role: 'planner',
                 name: 'Planner',
-                allowedTools: ['repo_map', 'read_file', 'search_files'],
+                allowedTools: ['repo_map', 'read_file', 'search_files', 'get_workspace_diagnostics'],
                 maxIterations: 4,
                 maxToolCalls: 8,
                 timeoutMs: 60_000,
@@ -32,7 +32,7 @@ export class ExplorerAgent extends BaseAgent {
             {
                 role: 'explorer',
                 name: 'Explorer',
-                allowedTools: ['read_file', 'search_files'],
+                allowedTools: ['read_file', 'search_files', 'get_workspace_diagnostics'],
                 maxIterations: 6,
                 maxToolCalls: 15,
                 timeoutMs: 60_000,
@@ -56,7 +56,7 @@ export class CoderAgent extends BaseAgent {
             {
                 role: 'coder',
                 name: 'Coder',
-                allowedTools: ['read_file', 'write_file', 'edit_file', 'search_files'],
+                allowedTools: ['read_file', 'write_file', 'edit_file', 'search_files', 'get_workspace_diagnostics'],
                 maxIterations: 10,
                 maxToolCalls: 25,
                 timeoutMs: 120_000,
@@ -80,7 +80,7 @@ export class ReviewerAgent extends BaseAgent {
             {
                 role: 'reviewer',
                 name: 'Reviewer',
-                allowedTools: ['read_file', 'search_files'],
+                allowedTools: ['read_file', 'search_files', 'get_workspace_diagnostics'],
                 maxIterations: 5,
                 maxToolCalls: 12,
                 timeoutMs: 60_000,
@@ -104,7 +104,7 @@ export class DebuggerAgent extends BaseAgent {
             {
                 role: 'debugger',
                 name: 'Debugger',
-                allowedTools: ['read_file', 'edit_file', 'search_files', 'run_terminal_command', 'run_python_tool', 'git_diff'],
+                allowedTools: ['read_file', 'edit_file', 'search_files', 'run_terminal_command', 'run_python_tool', 'git_diff', 'get_workspace_diagnostics'],
                 maxIterations: 10,
                 maxToolCalls: 20,
                 timeoutMs: 120_000,
@@ -128,7 +128,7 @@ export class TesterAgent extends BaseAgent {
             {
                 role: 'tester',
                 name: 'Tester',
-                allowedTools: ['read_file', 'write_file', 'edit_file', 'run_terminal_command', 'run_python_tool'],
+                allowedTools: ['read_file', 'write_file', 'edit_file', 'run_terminal_command', 'run_python_tool', 'get_workspace_diagnostics'],
                 maxIterations: 8,
                 maxToolCalls: 16,
                 timeoutMs: 120_000,

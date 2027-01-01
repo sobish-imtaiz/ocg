@@ -2,10 +2,12 @@ import { OllamaClient } from '../ollamaClient';
 import { ToolRegistry } from '../toolRegistry';
 import { AgentEvent, AgentMessage } from '../types';
 import { DebugLoop, DebugLoopResult } from './debugLoop';
+import { parseTestResult } from './testResultParser';
 
 export interface TddResult {
     redConfirmed: boolean;
     debugResult: DebugLoopResult;
+    blocked?: boolean;
 }
 
 export class TddRunner {
@@ -43,7 +45,12 @@ export class TddRunner {
             { command: testCommand },
             this.workspaceRoot
         );
-        const redConfirmed = redOutput.startsWith('Error: Command failed') || /FAIL/i.test(redOutput);
+        const rejected = /user rejected terminal command|approval request failed|disabled because no approval handler/i.test(redOutput);
+        if (rejected) return { redConfirmed: false, blocked: true, debugResult: { passed: false, cycles: 0, lastOutput: redOutput, blocked: true } };
+        const redConfirmed = !parseTestResult(redOutput).passed;
+        if (!redConfirmed) {
+            return { redConfirmed: false, debugResult: { passed: false, cycles: 1, lastOutput: 'RED phase was not confirmed: the new tests did not fail before implementation.' } };
+        }
 
         // 2. GREEN: Implement the feature to satisfy the new tests
         const implMessages: AgentMessage[] = [
@@ -61,7 +68,7 @@ export class TddRunner {
         await this.runAgentPass(implMessages, tools, onEvent, 8);
 
         // 3. LOOP UNTIL GREEN
-        const debugResult = await this.debugLoop.runUntilGreen(testCommand, onEvent, 4);
+        const debugResult = await this.debugLoop.runUntilGreen(testCommand, onEvent, 2);
         return { redConfirmed, debugResult };
     }
 
