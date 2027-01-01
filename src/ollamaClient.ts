@@ -11,7 +11,7 @@ export interface ChatRequestOptions {
 export class OllamaClient {
     private readonly host: string;
     private readonly model: string;
-    private readonly contextLength: number;
+    readonly contextLength: number;
     private callSequence = 0;
 
     constructor(

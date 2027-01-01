@@ -3,6 +3,7 @@ import { OllamaClient } from '../ollamaClient';
 import { ToolRegistry } from '../toolRegistry';
 import { registerFileTools } from '../tools/fileTools';
 import { AgentRuntime } from '../agentRuntime';
+import { AgentMessage } from '../types';
 import { AgentHarness } from '../harness/harness';
 import { registerPythonTool } from '../harness/toolExecutor';
 import { DependencyDetector } from '../coding/dependencyDetector';
@@ -26,6 +27,8 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
     private view?: vscode.WebviewView;
     private sessionId = `session-${Date.now()}`;
     private lastSnapshot?: RecoverySnapshot;
+    /** Quick Chat memory. Cleared whenever the sidebar feed is cleared. */
+    private chatHistory: AgentMessage[] = [];
     private pendingApprovals = new Map<string, (approved: boolean) => void>();
     private activeAbortController?: AbortController;
     private isRunning = false;
@@ -43,6 +46,7 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
                 case 'new_session':
                     this.abortActiveRun();
                     this.sessionId = `session-${Date.now()}`;
+                    this.chatHistory = [];
                     this.post({
                         type: 'session_reset',
                         sessionId: this.sessionId,
@@ -59,6 +63,7 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
                     await vscode.workspace
                         .getConfiguration('ollamaAgent')
                         .update('model', msg.model, vscode.ConfigurationTarget.Global);
+                    this.chatHistory = [];
                     this.post({
                         type: 'session_reset',
                         sessionId: this.sessionId,
@@ -347,20 +352,31 @@ export class OllamaSidebarProvider implements vscode.WebviewViewProvider {
             }
 
             if (mode === 'direct') {
+                // Clearing the chat replaces this array, which tells a late run not to restore it.
+                const history = this.chatHistory;
                 const runtime = new AgentRuntime(
                     ollama,
                     registry,
                     root,
-                    `You are an autonomous VS Code coding agent.\n${envSummary}`
+                    `You are an autonomous VS Code coding agent.\n${envSummary}`,
+                    history
                 );
                 this.post({ type: 'phase_change', status: 'EXECUTING', detail: 'Quick Chat running.' });
-                const final = await runtime.run(enrichedPrompt, forwardAgentEvent, vscode.workspace.getConfiguration('ollamaAgent').get<number>('maxIterations', 12), {
-                    maxToolCalls: vscode.workspace.getConfiguration('ollamaAgent').get<number>('maxToolCalls', 50),
-                    requestTimeoutMs: vscode.workspace.getConfiguration('ollamaAgent').get<number>('requestTimeout', 180000),
-                    timeoutMs: vscode.workspace.getConfiguration('ollamaAgent').get<number>('executionTimeout', 900000),
-                    maxRetries: vscode.workspace.getConfiguration('ollamaAgent').get<number>('maxRetries', 2),
-                    signal: abortController.signal,
-                });
+                let final: string;
+                try {
+                    final = await runtime.run(enrichedPrompt, forwardAgentEvent, vscode.workspace.getConfiguration('ollamaAgent').get<number>('maxIterations', 12), {
+                        maxToolCalls: vscode.workspace.getConfiguration('ollamaAgent').get<number>('maxToolCalls', 50),
+                        requestTimeoutMs: vscode.workspace.getConfiguration('ollamaAgent').get<number>('requestTimeout', 180000),
+                        timeoutMs: vscode.workspace.getConfiguration('ollamaAgent').get<number>('executionTimeout', 900000),
+                        maxRetries: vscode.workspace.getConfiguration('ollamaAgent').get<number>('maxRetries', 2),
+                        signal: abortController.signal,
+                    });
+                } finally {
+                    // Stopped or failed turns are kept too, so the user can ask to continue.
+                    if (this.chatHistory === history) {
+                        this.chatHistory = runtime.history;
+                    }
+                }
                 this.post({ type: 'done', finalResponse: final });
                 return;
             }
